@@ -63,8 +63,9 @@ scenarios:
           - event: response
             text_matches: "(?i)one moment.*transfer you now"
 
-  # A slow lookup: the bot should say it is still checking while the caller
-  # waits (WaitReassuranceLLMExtension), then give the answer.
+  # A slow lookup: the bot says "One moment please" straight away, says it is
+  # still checking while the caller waits (WaitReassuranceLLMExtension), then
+  # gives the answer.
   - name: slow_lookup_reassurance
     turns:
       - expect:
@@ -86,6 +87,8 @@ scenarios:
           - event: function_call
             calls:
               - name: check_booking_hold
+          - event: response
+            text_matches: "(?i)one moment,? please"
           - event: response
             eval: "tells the caller, in any wording, that the booking lookup is still under way, and gives no result yet"
             allow_continue: false

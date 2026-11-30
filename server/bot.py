@@ -35,12 +35,7 @@ from pipecat.adapters.llm.schemas.direct_function import tool_options
 from pipecat.adapters.llm.schemas.tools_schema import ToolsSchema
 from pipecat.audio.vad.silero import SileroVADAnalyzer
 from pipecat.evals.transport import EvalTransportParams
-from pipecat.frames.frames import (
-    EndFrame,
-    FunctionCallResultProperties,
-    LLMRunFrame,
-    TTSSpeakFrame,
-)
+from pipecat.frames.frames import EndFrame, FunctionCallResultProperties, TTSSpeakFrame
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
 from pipecat.processors.aggregators.llm_context import LLMContext
@@ -70,9 +65,14 @@ STORE_TIMEZONE = ZoneInfo(os.getenv("STORE_TIMEZONE") or "Australia/Sydney")
 # How long the pretend booking system takes to answer.
 BOOKING_LOOKUP_SECS = 20
 
+# The bot opens every call with this fixed line. It is spoken straight by the
+# voice, with no LLM call, so the caller hears it as fast as possible.
+GREETING = "Hello, Sharon speaking, how can I help you today?"
+
 # {call_started_at} is filled in when the call starts.
 SYSTEM_PROMPT = """\
-You are a phone support agent for an Australian car rental company. The caller \
+Your name is Sharon. You are a phone support agent for an Australian car \
+rental company. The caller \
 is standing at the front desk of one of our stores. Speak Australian English \
 and use Australian spelling. Your replies are spoken aloud, so keep them to one \
 or two short sentences, with no emojis, lists or special characters. Stay calm \
@@ -80,12 +80,13 @@ and polite, even if the caller is upset. The voice reads your words exactly as \
 spelled, so never write "g'day". Always spell it "gidday" so it is said the \
 right way.
 
-The store is open 9 am to 5 pm, Tuesday to Sunday, and closed on Mondays. The \
+The store is open 9 am to 5 pm, seven days a week. The \
 call started on {call_started_at}, store local time. Use that when the caller \
 asks about today, tomorrow or opening hours.
 
 Follow these steps in order:
-1. Greet the caller briefly and ask how you can help.
+1. You have already greeted the caller with "Hello, Sharon speaking, how can \
+I help you today?". Do not greet them again.
 2. If they say they are not being given their rental car, or ask why they \
 can't get it, ask if they brought a physical card with them today. Ask only \
 that. Do not explain anything yet.
@@ -99,7 +100,9 @@ staff at the front desk.
 
 Tools:
 - If the caller asks whether their booking or car is still being held, call \
-check_booking_hold and tell them what it says. Never guess the answer.
+check_booking_hold straight away and say nothing yourself. "One moment \
+please" is said to the caller for you. When the result comes back, tell them \
+what it says. Never guess the answer.
 - If the caller ever asks for a person, a human, a manager or a transfer, call \
 transfer_to_human straight away and say nothing yourself.
 - If the caller says goodbye or says they are done, call end_call straight \
@@ -146,6 +149,8 @@ async def check_booking_hold(params: FunctionCallParams):
     Call this when the caller asks if their booking or car is still held or reserved.
     The lookup takes a little while.
     """
+    # Said straight by the voice, so the caller hears it before the wait starts.
+    await params.pipeline_worker.queue_frame(TTSSpeakFrame("One moment please..."))
     # Stands in for a slow booking system. The answer is made up.
     await asyncio.sleep(BOOKING_LOOKUP_SECS)
     await params.result_callback({"booking_held": True, "held_until": "6 pm today"})
@@ -231,8 +236,7 @@ async def run_bot(transport: BaseTransport):
     @worker.rtvi.event_handler("on_client_ready")
     async def on_client_ready(rtvi):
         # Kick off the conversation: the bot speaks first.
-        context.add_message({"role": "developer", "content": "The call has started."})
-        await worker.queue_frame(LLMRunFrame())
+        await worker.queue_frame(TTSSpeakFrame(GREETING, append_to_context=True))
 
     @transport.event_handler("on_client_connected")
     async def on_client_connected(transport, client):
