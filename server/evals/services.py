@@ -2,7 +2,7 @@
 
 Everything here is hosted, so no local models are needed:
 
-- judge: OpenAI decides each `eval:` check
+- judge: Gemini decides each `eval:` check
 - caller_voice: Deepgram Aura-2 speaks the caller's lines (Australian voice)
 - transcriber: Deepgram Nova-3 (en-AU) writes down what the bot said
 """
@@ -12,14 +12,14 @@ import os
 import aiohttp
 from pipecat.services.deepgram.stt import DeepgramSegmentedSTTService
 from pipecat.services.deepgram.tts import DeepgramHttpTTSService
-from pipecat.services.openai.llm import OpenAILLMService
+from pipecat.services.google.llm import GoogleLLMService
 from pipecat.transcriptions.language import Language
 
 
 def judge(config):
-    return OpenAILLMService(
-        api_key=os.environ["OPENAI_API_KEY"],
-        settings=OpenAILLMService.Settings(model=config.get("model", "gpt-4.1")),
+    return GoogleLLMService(
+        api_key=os.environ["GOOGLE_API_KEY"],
+        settings=GoogleLLMService.Settings(model=config.get("model", "gemini-3.5-flash")),
     )
 
 

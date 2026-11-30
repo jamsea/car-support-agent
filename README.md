@@ -8,7 +8,7 @@ A Pipecat AI voice agent built with a cascade pipeline (STT → LLM → TTS).
 - **Transport(s)**: Daily (WebRTC), SmallWebRTC
 - **Pipeline**: Cascade
   - **STT**: Deepgram Nova-3, Australian English (`en-AU`)
-  - **LLM**: Google `gemini-3.5-flash-lite` (default) or OpenAI `gpt-4.1`. Pick one in the dropdown on the page.
+  - **LLM**: Google `gemini-3.5-flash-lite`
   - **TTS**: Deepgram Flux TTS, Australian voice (`flux-sharon-en`)
 - **Turn detection**: Pipecat defaults (Silero VAD + local smart-turn)
 - **Conversation**: one system prompt (`SYSTEM_PROMPT` in `server/bot.py`) and three tools: transfer, hang up, booking lookup
@@ -48,7 +48,7 @@ A Pipecat AI voice agent built with a cascade pipeline (STT → LLM → TTS).
 
 The audio evals play a caller against the running bot and check each step of the
 front desk call. They use cloud services only: Deepgram for the caller's voice and
-for transcribing the bot, and OpenAI as the judge.
+for transcribing the bot, and Gemini as the judge.
 
 1. Start the bot in one terminal: `uv run bot.py`
 2. Run the evals in another:
@@ -59,9 +59,6 @@ for transcribing the bot, and OpenAI as the judge.
    ```
 
 Recordings land in `server/eval-runs/recordings/`.
-
-The evals use Gemini by default. To run them against OpenAI, start the bot with
-`LLM_SERVICE=openai uv run bot.py`.
 
 ### Client
 

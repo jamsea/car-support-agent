@@ -5,7 +5,7 @@
 #
 # Both sides are real audio. The caller's lines are spoken by Deepgram Aura-2
 # (Australian voice), the bot's speech is transcribed by Deepgram Nova-3 (en-AU),
-# and OpenAI judges each `eval:` check. See evals/services.py.
+# and Gemini judges each `eval:` check. See evals/services.py.
 name: front_desk
 
 user:
@@ -20,7 +20,7 @@ judge:
     factory: evals.services.transcriber
   eval:
     factory: evals.services.judge
-    model: gpt-4.1
+    model: gemini-3.5-flash
 
 scenarios:
   # The main path: no card, then an angry request for a person.
