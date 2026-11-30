@@ -11,7 +11,7 @@ A Pipecat AI voice agent built with a cascade pipeline (STT → LLM → TTS).
   - **LLM**: Google `gemini-3.5-flash-lite` (default) or OpenAI `gpt-4.1`. Pick one in the dropdown on the page.
   - **TTS**: Deepgram Flux TTS, Australian voice (`flux-sharon-en`)
 - **Turn detection**: Pipecat defaults (Silero VAD + local smart-turn)
-- **Conversation**: a 4-node Pipecat Flow, written as YAML in `server/flow.yaml`
+- **Conversation**: one system prompt (`SYSTEM_PROMPT` in `server/bot.py`) and three tools: transfer, hang up, booking lookup
 - **Features**:
   - Transcription
   - Krisp Noise Cancellation
@@ -47,7 +47,7 @@ A Pipecat AI voice agent built with a cascade pipeline (STT → LLM → TTS).
 ### Evals
 
 The audio evals play a caller against the running bot and check each step of the
-front desk flow. They use cloud services only: Deepgram for the caller's voice and
+front desk call. They use cloud services only: Deepgram for the caller's voice and
 for transcribing the bot, and OpenAI as the judge.
 
 1. Start the bot in one terminal: `uv run bot.py`
@@ -101,9 +101,7 @@ The evals use Gemini by default. To run them against OpenAI, start the bot with
 ```
 car-support-agent/
 ├── server/              # Python bot server
-│   ├── bot.py           # Main bot implementation
-│   ├── flow.yaml        # Front desk conversation flow (nodes, prompts, transitions)
-│   ├── handlers.py      # The Python tool the flow calls
+│   ├── bot.py           # Main bot implementation: system prompt, tools, pipeline
 │   ├── evals/           # Audio eval scenarios and their cloud services
 │   ├── pyproject.toml   # Python dependencies
 │   ├── env.example      # Environment variables template

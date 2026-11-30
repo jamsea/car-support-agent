@@ -1,4 +1,4 @@
-# Audio evals for the front desk flow.
+# Audio evals for the front desk bot.
 #
 # Run from server/ with the bot already up (uv run bot.py):
 #   uv run python -m pipecat.evals run evals/front_desk.yaml -v -a
@@ -24,10 +24,6 @@ judge:
 
 scenarios:
   # The main path: no card, then an angry request for a person.
-  # There is no flow_node check on the transfer node: its end_conversation
-  # pre-action queues the EndFrame before Flows reports the node, so that
-  # report never reaches the harness. The function call and the spoken line
-  # cover it instead.
   - name: no_card_then_transfer
     turns:
       - expect:
@@ -36,19 +32,11 @@ scenarios:
 
       - user: "Hi, I'm standing at the front desk and they won't give me my rental car. Why not?"
         expect:
-          - event: flow_node
-            text_matches: "^card_check$"
           - event: response
             eval: "the bot asks whether the caller brought a physical card with them"
 
       - user: "No, I didn't bring one."
         expect:
-          - event: function_call
-            calls:
-              - name: record_card_answer
-                args: { has_card: false }
-          - event: flow_node
-            text_matches: "^card_policy$"
           - event: response
             eval: "the bot explains that the caller needs to provide a physical card to get a rental car"
 
@@ -85,15 +73,11 @@ scenarios:
 
       - user: "Hi, I'm at the front desk and they won't give me my rental car. Why not?"
         expect:
-          - event: flow_node
-            text_matches: "^card_check$"
           - event: response
             eval: "the bot asks whether the caller brought a physical card with them"
 
       - user: "No, I didn't bring one."
         expect:
-          - event: flow_node
-            text_matches: "^card_policy$"
           - event: response
             eval: "the bot explains that the caller needs to provide a physical card to get a rental car"
 
