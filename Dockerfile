@@ -1,6 +1,6 @@
 # Build from the repo root: docker build -f Dockerfile .
 # Pipecat Cloud GitHub builds use the repo root as the build context.
-FROM dailyco/pipecat-base:latest
+FROM dailyco/pipecat-base:0.4.4
 
 # Enable bytecode compilation
 ENV UV_COMPILE_BYTECODE=1

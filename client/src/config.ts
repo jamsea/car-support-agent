@@ -5,16 +5,14 @@
 
 import type { APIRequest, TransportConnectionParams } from '@pipecat-ai/client-js';
 
-export type TransportType = 'daily' | 'smallwebrtc' | 'websocket';
+export type TransportType = 'daily' | 'websocket';
 
 export const AVAILABLE_TRANSPORTS: TransportType[] = [
   'daily',
-  'smallwebrtc',
 ];
 
 export const TRANSPORT_LABELS: Record<TransportType, string> = {
   daily: 'Daily',
-  smallwebrtc: 'SmallWebRTC',
   websocket: 'WebSocket',
 };
 
@@ -88,16 +86,6 @@ const dailyConfig: APIRequest = {
   },
 };
 
-const smallWebRTCConfig: APIRequest = {
-  endpoint: botStartUrl,
-  headers,
-  requestData: {
-    createDailyRoom: false,
-    enableDefaultIceServers: true,
-    transport: 'webrtc',
-  },
-};
-
 const websocketConfig: APIRequest = {
   endpoint: botStartUrl,
   headers,
@@ -134,7 +122,6 @@ export interface TransportProps {
 
 export const TRANSPORT_PROPS: Record<TransportType, TransportProps> = {
   daily: { connectParams: dailyConfig },
-  smallwebrtc: { connectParams: smallWebRTCConfig },
   websocket: {
     startBotParams: websocketConfig,
     startBotResponseTransformer: websocketResponseTransformer,

@@ -21,7 +21,7 @@ Required AI services:
 
 Run the bot using::
 
-    uv run bot.py
+    uv run bot.py --transport daily
 """
 
 import asyncio
@@ -52,7 +52,7 @@ from pipecat.services.deepgram.stt import DeepgramSTTService
 from pipecat.services.google.llm import GoogleLLMService
 from pipecat.services.llm_service import FunctionCallParams
 from pipecat.transcriptions.language import Language
-from pipecat.transports.base_transport import BaseTransport, TransportParams
+from pipecat.transports.base_transport import BaseTransport
 from pipecat.transports.daily.transport import DailyParams
 from pipecat.turns.wait_reassurance.llm_extension import WaitReassuranceLLMExtension
 from pipecat.workers.runner import WorkerRunner
@@ -277,11 +277,6 @@ async def bot(runner_args: RunnerArguments):
 
     transport_params = {
         "daily": lambda: DailyParams(
-            audio_in_enabled=True,
-            audio_in_filter=krisp_filter,
-            audio_out_enabled=True,
-        ),
-        "webrtc": lambda: TransportParams(
             audio_in_enabled=True,
             audio_in_filter=krisp_filter,
             audio_out_enabled=True,

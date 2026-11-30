@@ -5,7 +5,7 @@ A Pipecat AI voice agent built with a cascade pipeline (STT → LLM → TTS).
 ## Configuration
 
 - **Bot Type**: Web
-- **Transport(s)**: Daily (WebRTC), SmallWebRTC
+- **Transport**: Daily (WebRTC)
 - **Pipeline**: Cascade
   - **STT**: Deepgram Nova-3, Australian English (`en-AU`)
   - **LLM**: Google `gemini-3.5-flash-lite`
@@ -41,8 +41,9 @@ A Pipecat AI voice agent built with a cascade pipeline (STT → LLM → TTS).
 
 4. **Run the bot**:
 
-   - Daily: `uv run bot.py --transport daily`
-   - SmallWebRTC: `uv run bot.py`
+   ```bash
+   uv run bot.py --transport daily
+   ```
 
 ### Evals
 
@@ -50,7 +51,7 @@ The audio evals play a caller against the running bot and check each step of the
 front desk call. They use cloud services only: Deepgram for the caller's voice and
 for transcribing the bot, and Gemini as the judge.
 
-1. Start the bot in one terminal: `uv run bot.py`
+1. Start the bot in one terminal: `uv run bot.py --transport daily`
 2. Run the evals in another:
 
    ```bash
