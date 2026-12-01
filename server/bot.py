@@ -27,6 +27,7 @@ Run the bot using::
 import asyncio
 import os
 from datetime import datetime
+from typing import Literal, NamedTuple
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -74,9 +75,20 @@ STORE_TIMEZONE = ZoneInfo(os.getenv("STORE_TIMEZONE") or "Australia/Sydney")
 # How long the pretend booking system takes to answer.
 BOOKING_LOOKUP_SECS = 20
 
-# The Australian Flux TTS voices the web client can pick from, and the name the
-# agent uses with each. The first one is the default.
-VOICES = {"flux-tegan-en": "Tegan", "flux-ross-en": "Ross"}
+
+class Voice(NamedTuple):
+    name: str  # The name the agent uses with this voice.
+    speed: float | None  # None keeps Flux's default pace.
+    expressivity: Literal[-2, -1, 0, 1, 2]  # Calm (-2) to animated (2).
+
+
+# The Australian Flux TTS voices the web client can pick from. The first one is
+# the default. Speed and expressivity are Matt's tuning: Ross's default pace is
+# fast, Tegan's is fine, and both sound better a little more animated.
+VOICES = {
+    "flux-tegan-en": Voice("Tegan", speed=None, expressivity=1),
+    "flux-ross-en": Voice("Ross", speed=0.8, expressivity=1),
+}
 
 # Deepgram-hosted LLM: https://developers.deepgram.com/docs/llm/models
 THINK_MODEL = "think-fast"
@@ -244,7 +256,7 @@ async def check_booking_hold(params: FunctionCallParams):
 
 async def run_bot(transport: BaseTransport, voice: str):
     """Main bot logic."""
-    name = VOICES[voice]
+    name = VOICES[voice].name
     greeting = GREETING.format(name=name)
     logger.info(f"Starting bot: voice {voice}, LLM Deepgram {THINK_MODEL}")
 
@@ -263,8 +275,8 @@ async def run_bot(transport: BaseTransport, voice: str):
         settings=DeepgramFluxTTSService.Settings(
             voice=voice,
             language=Language.EN_AU,
-            # Talk faster
-            speed=1.5,
+            speed=VOICES[voice].speed,
+            expressivity=VOICES[voice].expressivity,
         ),
     )
 
