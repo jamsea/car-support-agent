@@ -1,4 +1,4 @@
-import { StrictMode, useState } from 'react';
+import { StrictMode, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { ThemeProvider } from '@pipecat-ai/voice-ui-kit';
@@ -15,16 +15,22 @@ import { App } from './components/App';
 import {
   AVAILABLE_TRANSPORTS,
   DEFAULT_TRANSPORT,
-  TRANSPORT_PROPS,
+  DEFAULT_VOICE,
+  getTransportProps,
 } from './config';
-import type { TransportType } from './config';
+import type { TransportType, VoiceId } from './config';
 import './index.css';
 
 export const Main = () => {
   const [transportType, setTransportType] =
     useState<TransportType>(DEFAULT_TRANSPORT);
 
-  const transportProps = TRANSPORT_PROPS[transportType];
+  const [voice, setVoice] = useState<VoiceId>(DEFAULT_VOICE);
+
+  const transportProps = useMemo(
+    () => getTransportProps(transportType, voice),
+    [transportType, voice]
+  );
 
   return (
     <ThemeProvider defaultTheme="terminal" disableStorage>
@@ -50,6 +56,8 @@ export const Main = () => {
                 transportType={transportType}
                 onTransportChange={setTransportType}
                 availableTransports={AVAILABLE_TRANSPORTS}
+                voice={voice}
+                onVoiceChange={setVoice}
               />
             )
           }

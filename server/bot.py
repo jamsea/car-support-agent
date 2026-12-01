@@ -14,10 +14,10 @@ The whole conversation is driven by one system prompt (SYSTEM_PROMPT below).
 The LLM only calls a tool when code has to do something: transfer, hang up,
 or look up a booking.
 
-Required AI services:
+Required AI services (all on one DEEPGRAM_API_KEY):
 - Deepgram Nova-3, Australian English (Speech-to-Text)
-- Google Gemini (LLM)
-- Deepgram Flux TTS, Australian voice (Text-to-Speech)
+- Deepgram Think-Fast (LLM)
+- Deepgram Flux TTS, Australian voice: Tegan or Ross (Text-to-Speech)
 
 Run the bot using::
 
@@ -29,13 +29,21 @@ import os
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+import httpx
 from dotenv import load_dotenv
 from loguru import logger
 from pipecat.adapters.llm.schemas.direct_function import tool_options
 from pipecat.adapters.llm.schemas.tools_schema import ToolsSchema
 from pipecat.audio.vad.silero import SileroVADAnalyzer
 from pipecat.evals.transport import EvalTransportParams
-from pipecat.frames.frames import EndFrame, FunctionCallResultProperties, TTSSpeakFrame
+from pipecat.frames.frames import (
+    EndFrame,
+    Frame,
+    FunctionCallResultProperties,
+    LLMFullResponseStartFrame,
+    LLMTextFrame,
+    TTSSpeakFrame,
+)
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
 from pipecat.processors.aggregators.llm_context import LLMContext
@@ -45,12 +53,13 @@ from pipecat.processors.aggregators.llm_response_universal import (
     LLMUserAggregatorParams,
     UserTurnStoppedMessage,
 )
+from pipecat.processors.frame_processor import FrameDirection
 from pipecat.runner.types import RunnerArguments
 from pipecat.runner.utils import create_transport
 from pipecat.services.deepgram.flux.tts import DeepgramFluxTTSService
 from pipecat.services.deepgram.stt import DeepgramSTTService
-from pipecat.services.google.llm import GoogleLLMService
 from pipecat.services.llm_service import FunctionCallParams
+from pipecat.services.openai.llm import OpenAILLMService
 from pipecat.transcriptions.language import Language
 from pipecat.transports.base_transport import BaseTransport
 from pipecat.transports.daily.transport import DailyParams
@@ -65,13 +74,20 @@ STORE_TIMEZONE = ZoneInfo(os.getenv("STORE_TIMEZONE") or "Australia/Sydney")
 # How long the pretend booking system takes to answer.
 BOOKING_LOOKUP_SECS = 20
 
+# The Australian Flux TTS voices the web client can pick from, and the name the
+# agent uses with each. The first one is the default.
+VOICES = {"flux-tegan-en": "Tegan", "flux-ross-en": "Ross"}
+
+# Deepgram-hosted LLM: https://developers.deepgram.com/docs/llm/models
+THINK_MODEL = "think-fast"
+
 # The bot opens every call with this fixed line. It is spoken straight by the
 # voice, with no LLM call, so the caller hears it as fast as possible.
-GREETING = "Hello, Sharon speaking, how can I help you today?"
+GREETING = "Hello, {name} speaking, how can I help you today?"
 
-# {call_started_at} is filled in when the call starts.
+# {name}, {greeting} and {call_started_at} are filled in when the call starts.
 SYSTEM_PROMPT = """\
-Your name is Sharon. You are a phone support agent for an Australian car \
+Your name is {name}. You are a phone support agent for an Australian car \
 rental company. The caller \
 is standing at the front desk of one of our stores. Speak Australian English \
 and use Australian spelling. Your replies are spoken aloud, so keep them to one \
@@ -85,8 +101,8 @@ call started on {call_started_at}, store local time. Use that when the caller \
 asks about today, tomorrow or opening hours.
 
 Follow these steps in order:
-1. You have already greeted the caller with "Hello, Sharon speaking, how can \
-I help you today?". Do not greet them again.
+1. You have already greeted the caller with "{greeting}". Do not greet them \
+again.
 2. If they say they are not being given their rental car, or ask why they \
 can't get it, ask if they brought a physical card with them today. Ask only \
 that. Do not explain anything yet.
@@ -100,15 +116,85 @@ staff at the front desk.
 
 Tools:
 - If the caller asks whether their booking or car is still being held, call \
-check_booking_hold straight away and say nothing yourself. "One moment \
-please" is said to the caller for you. When the result comes back, tell them \
-what it says. Never guess the answer.
+check_booking_hold straight away and say only "One moment please." When the \
+result comes back, tell them what it says. Never guess the answer.
 - If the caller ever asks for a person, a human, a manager or a transfer, call \
-transfer_to_human straight away and say nothing yourself.
+transfer_to_human straight away and say only "One moment, I'll transfer you \
+now."
 - If the caller says goodbye or says they are done, call end_call straight \
-away and say nothing yourself.
-Do not call a tool for anything else.
+away and say only "Thanks for calling. Goodbye!"
+Saying the line is not enough: only the tool call transfers, hangs up or \
+checks the booking, so always make the call. Do not call a tool for anything \
+else.
 """
+
+
+class DeepgramThinkLLMService(OpenAILLMService):
+    """Deepgram's Think-Fast LLM through its OpenAI-shaped endpoint.
+
+    The endpoint takes Chat Completions requests at ``/v1/think`` instead of
+    ``/chat/completions``, authenticates with ``Token`` instead of ``Bearer``,
+    and rejects the "developer" role.
+    """
+
+    supports_developer_role = False
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        # Text spoken so far in the current response. Think-Fast often says a
+        # line AND calls a tool in the same response, even when told not to.
+        # The tools read this so the caller does not hear two lines.
+        self.response_text = ""
+
+    async def push_frame(self, frame: Frame, direction: FrameDirection = FrameDirection.DOWNSTREAM):
+        if isinstance(frame, LLMFullResponseStartFrame):
+            self.response_text = ""
+        elif isinstance(frame, LLMTextFrame):
+            self.response_text += frame.text
+        await super().push_frame(frame, direction)
+
+    def create_client(
+        self,
+        api_key=None,
+        base_url=None,
+        organization=None,
+        project=None,
+        default_headers=None,
+        **kwargs,
+    ):
+        """Create an OpenAI client that sends its requests to ``/v1/think``."""
+        client = super().create_client(
+            api_key, base_url, organization, project, default_headers, **kwargs
+        )
+
+        async def rewrite(request: httpx.Request):
+            request.url = request.url.copy_with(path="/v1/think")
+            request.headers["Authorization"] = f"Token {api_key}"
+
+        client._client.event_hooks["request"].append(rewrite)
+        return client
+
+
+def pick_voice(runner_args: RunnerArguments) -> str:
+    """The voice the web client asked for in the start body, or the default.
+
+    The start endpoint is public, so anything not in VOICES is ignored.
+    """
+    body = runner_args.body if isinstance(runner_args.body, dict) else {}
+    voice = body.get("voice")
+    if voice in VOICES:
+        return voice
+    if voice:
+        logger.warning(f"Unknown voice {voice!r}, using the default")
+    return next(iter(VOICES))
+
+
+def fallback_line(params: FunctionCallParams, text: str) -> list[Frame]:
+    """Speak ``text`` only if the LLM said nothing alongside this tool call."""
+    llm = params.llm
+    if isinstance(llm, DeepgramThinkLLMService) and llm.response_text.strip():
+        return []
+    return [TTSSpeakFrame(text)]
 
 
 async def say_and_hang_up(params: FunctionCallParams, text: str):
@@ -117,7 +203,7 @@ async def say_and_hang_up(params: FunctionCallParams, text: str):
     await params.result_callback(
         {"status": "ok"}, properties=FunctionCallResultProperties(run_llm=False)
     )
-    await params.pipeline_worker.queue_frames([TTSSpeakFrame(text), EndFrame()])
+    await params.pipeline_worker.queue_frames([*fallback_line(params, text), EndFrame()])
 
 
 async def transfer_to_human(params: FunctionCallParams):
@@ -150,15 +236,17 @@ async def check_booking_hold(params: FunctionCallParams):
     The lookup takes a little while.
     """
     # Said straight by the voice, so the caller hears it before the wait starts.
-    await params.pipeline_worker.queue_frame(TTSSpeakFrame("One moment please..."))
+    await params.pipeline_worker.queue_frames(fallback_line(params, "One moment please..."))
     # Stands in for a slow booking system. The answer is made up.
     await asyncio.sleep(BOOKING_LOOKUP_SECS)
     await params.result_callback({"booking_held": True, "held_until": "6 pm today"})
 
 
-async def run_bot(transport: BaseTransport):
+async def run_bot(transport: BaseTransport, voice: str):
     """Main bot logic."""
-    logger.info("Starting bot")
+    name = VOICES[voice]
+    greeting = GREETING.format(name=name)
+    logger.info(f"Starting bot: voice {voice}, LLM Deepgram {THINK_MODEL}")
 
     # Speech-to-Text service
     stt = DeepgramSTTService(
@@ -173,8 +261,7 @@ async def run_bot(transport: BaseTransport):
     tts = DeepgramFluxTTSService(
         api_key=os.getenv("DEEPGRAM_API_KEY"),
         settings=DeepgramFluxTTSService.Settings(
-            # flux-sharon-en is the Australian Flux TTS voice
-            voice=os.getenv("DEEPGRAM_VOICE_ID") or "flux-sharon-en",
+            voice=voice,
             language=Language.EN_AU,
             # Talk faster
             speed=1.5,
@@ -187,13 +274,16 @@ async def run_bot(transport: BaseTransport):
     # checking" line, or chooses to stay quiet.
     wait_reassurance = WaitReassuranceLLMExtension(interval_secs=6.0)
     call_started_at = datetime.now(STORE_TIMEZONE).strftime("%A %d %B %Y at %I:%M %p")
-    system_prompt = SYSTEM_PROMPT.format(call_started_at=call_started_at)
+    system_prompt = SYSTEM_PROMPT.format(
+        name=name, greeting=greeting, call_started_at=call_started_at
+    )
 
-    llm = GoogleLLMService(
-        api_key=os.getenv("GOOGLE_API_KEY"),
-        settings=GoogleLLMService.Settings(
-            # Flash-Lite is Gemini's small, low-latency model.
-            model=os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite",
+    # Deepgram Think-Fast (Early Access). Uses the same key as STT and TTS.
+    llm = DeepgramThinkLLMService(
+        api_key=os.getenv("DEEPGRAM_API_KEY"),
+        base_url="https://agent.deepgram.com/v1",
+        settings=DeepgramThinkLLMService.Settings(
+            model=THINK_MODEL,
             system_instruction=system_prompt,
             extensions=[wait_reassurance],
         ),
@@ -236,7 +326,7 @@ async def run_bot(transport: BaseTransport):
     @worker.rtvi.event_handler("on_client_ready")
     async def on_client_ready(rtvi):
         # Kick off the conversation: the bot speaks first.
-        await worker.queue_frame(TTSSpeakFrame(GREETING, append_to_context=True))
+        await worker.queue_frame(TTSSpeakFrame(greeting, append_to_context=True))
 
     @transport.event_handler("on_client_connected")
     async def on_client_connected(transport, client):
@@ -289,7 +379,7 @@ async def bot(runner_args: RunnerArguments):
     }
 
     transport = await create_transport(runner_args, transport_params)
-    await run_bot(transport)
+    await run_bot(transport, pick_voice(runner_args))
 
 
 if __name__ == "__main__":

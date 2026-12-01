@@ -8,13 +8,16 @@ import {
   UserAudioControl,
 } from '@pipecat-ai/voice-ui-kit';
 
-import type { TransportType } from '../config';
+import type { TransportType, VoiceId } from '../config';
 import { TransportSelect } from './TransportSelect';
+import { VoiceSelect } from './VoiceSelect';
 
 interface AppProps extends PipecatBaseChildProps {
   transportType: TransportType;
   onTransportChange: (type: TransportType) => void;
   availableTransports: TransportType[];
+  voice: VoiceId;
+  onVoiceChange: (voice: VoiceId) => void;
 }
 
 export const App = ({
@@ -24,6 +27,8 @@ export const App = ({
   transportType,
   onTransportChange,
   availableTransports,
+  voice,
+  onVoiceChange,
 }: AppProps) => {
   useEffect(() => {
     client?.initDevices();
@@ -34,15 +39,16 @@ export const App = ({
   return (
     <div className="flex flex-col w-full h-full">
       <div className="flex items-center justify-between gap-4 p-4">
-        {showTransportSelector ? (
-          <TransportSelect
-            transportType={transportType}
-            onTransportChange={onTransportChange}
-            availableTransports={availableTransports}
-          />
-        ) : (
-          <div /> /* Spacer */
-        )}
+        <div className="flex items-center gap-4">
+          {showTransportSelector && (
+            <TransportSelect
+              transportType={transportType}
+              onTransportChange={onTransportChange}
+              availableTransports={availableTransports}
+            />
+          )}
+          <VoiceSelect voice={voice} onVoiceChange={onVoiceChange} />
+        </div>
         <div className="flex items-center gap-4">
           <UserAudioControl size="lg" />
           <ConnectButton

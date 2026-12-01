@@ -18,6 +18,17 @@ export const TRANSPORT_LABELS: Record<TransportType, string> = {
 
 export const DEFAULT_TRANSPORT: TransportType = 'daily';
 
+// Australian Deepgram Flux TTS voices. The bot only accepts these ids (see
+// VOICES in server/bot.py) and names itself after the voice.
+export const VOICES = [
+  { id: 'flux-tegan-en', label: 'Tegan' },
+  { id: 'flux-ross-en', label: 'Ross' },
+] as const;
+
+export type VoiceId = (typeof VOICES)[number]['id'];
+
+export const DEFAULT_VOICE: VoiceId = VOICES[0].id;
+
 const DEFAULT_AGENT = 'car-support-agent';
 const KEY_STORAGE = 'pipecat-cloud-public-key';
 
@@ -76,23 +87,26 @@ const headers = publicKey
   ? new Headers({ Authorization: `Bearer ${publicKey}` })
   : undefined;
 
-const dailyConfig: APIRequest = {
+// `body` reaches the bot as runner_args.body, locally and on Pipecat Cloud.
+const dailyConfig = (voice: VoiceId): APIRequest => ({
   endpoint: botStartUrl,
   headers,
   requestData: {
     createDailyRoom: true,
     dailyRoomProperties: { start_video_off: true },
     transport: 'daily',
+    body: { voice },
   },
-};
+});
 
-const websocketConfig: APIRequest = {
+const websocketConfig = (voice: VoiceId): APIRequest => ({
   endpoint: botStartUrl,
   headers,
   requestData: {
     transport: 'websocket',
+    body: { voice },
   },
-};
+});
 
 /**
  * Append the connection token (if any) to the WebSocket URL returned by the
@@ -120,10 +134,15 @@ export interface TransportProps {
   ) => TransportConnectionParams | Promise<TransportConnectionParams>;
 }
 
-export const TRANSPORT_PROPS: Record<TransportType, TransportProps> = {
-  daily: { connectParams: dailyConfig },
-  websocket: {
-    startBotParams: websocketConfig,
+export function getTransportProps(
+  transport: TransportType,
+  voice: VoiceId
+): TransportProps {
+  if (transport === 'daily') {
+    return { connectParams: dailyConfig(voice) };
+  }
+  return {
+    startBotParams: websocketConfig(voice),
     startBotResponseTransformer: websocketResponseTransformer,
-  },
-};
+  };
+}

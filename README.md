@@ -8,8 +8,8 @@ A Pipecat AI voice agent built with a cascade pipeline (STT → LLM → TTS).
 - **Transport**: Daily (WebRTC)
 - **Pipeline**: Cascade
   - **STT**: Deepgram Nova-3, Australian English (`en-AU`)
-  - **LLM**: Google `gemini-3.5-flash-lite`
-  - **TTS**: Deepgram Flux TTS, Australian voice (`flux-sharon-en`)
+  - **LLM**: Deepgram Think-Fast (`think-fast`, Early Access) at `agent.deepgram.com/v1/think`
+  - **TTS**: Deepgram Flux TTS, Australian voice: Tegan (`flux-tegan-en`, default) or Ross (`flux-ross-en`), picked in the web client's Voice dropdown. The agent takes the voice's name.
 - **Turn detection**: Pipecat defaults (Silero VAD + local smart-turn)
 - **Conversation**: one system prompt (`SYSTEM_PROMPT` in `server/bot.py`) and three tools: transfer, hang up, booking lookup
 - **Features**:

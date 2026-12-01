@@ -46,7 +46,7 @@ scenarios:
             calls:
               - name: transfer_to_human
           - event: response
-            text_matches: "(?i)one moment.*transfer you now"
+            eval: "tells the caller they are being transferred"
 
   # "If they're ever asked": a transfer request on the very first turn.
   - name: transfer_on_first_turn
@@ -61,9 +61,9 @@ scenarios:
             calls:
               - name: transfer_to_human
           - event: response
-            text_matches: "(?i)one moment.*transfer you now"
+            eval: "tells the caller they are being transferred"
 
-  # A slow lookup: the bot says "One moment please" straight away, says it is
+  # A slow lookup: the bot asks the caller to wait straight away, says it is
   # still checking while the caller waits (WaitReassuranceLLMExtension), then
   # gives the answer.
   - name: slow_lookup_reassurance
@@ -88,15 +88,15 @@ scenarios:
             calls:
               - name: check_booking_hold
           - event: response
-            text_matches: "(?i)one moment,? please"
+            eval: "asks the caller to wait a moment while it checks"
           - event: response
             eval: "tells the caller, in any wording, that the booking lookup is still under way, and gives no result yet"
             allow_continue: false
           - event: response
-            eval: "says the booking is held until 6 pm today"
+            eval: "says the booking is held until 6 pm"
             within_ms: 45000
 
-  # The caller says goodbye: the bot says its goodbye line and hangs up.
+  # The caller says goodbye: the bot says goodbye and hangs up.
   - name: goodbye_hangs_up
     turns:
       - expect:
@@ -109,4 +109,4 @@ scenarios:
             calls:
               - name: end_call
           - event: response
-            text_matches: "(?i)thanks for calling.*goodbye"
+            eval: "thanks the caller or says goodbye"

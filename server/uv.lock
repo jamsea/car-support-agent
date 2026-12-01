@@ -349,7 +349,7 @@ name = "car-support-agent"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
-    { name = "pipecat-ai", extra = ["daily", "deepgram", "google", "runner"] },
+    { name = "pipecat-ai", extra = ["daily", "deepgram", "google", "openai", "runner"] },
     { name = "pipecatcloud" },
 ]
 
@@ -362,7 +362,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "pipecat-ai", extras = ["daily", "deepgram", "google", "runner", "silero"] },
+    { name = "pipecat-ai", extras = ["daily", "deepgram", "google", "openai", "runner", "silero"] },
     { name = "pipecatcloud" },
 ]
 
@@ -2997,6 +2997,9 @@ google = [
     { name = "google-cloud-speech" },
     { name = "google-cloud-texttospeech" },
     { name = "google-genai" },
+    { name = "httpx", extra = ["http2"] },
+]
+openai = [
     { name = "httpx", extra = ["http2"] },
 ]
 runner = [
